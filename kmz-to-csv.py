@@ -3,12 +3,13 @@ import os
 import argparse
 from pathlib import Path
 from typing import List
-from logging import basicConfig, info, INFO
+from logging import basicConfig, info, INFO, error
 import zipfile
 import tempfile
 import fiona
 import geopandas as gpd
 import pandas as pd
+from fastkml import kml
 
 SUCCESS = 0
 ERROR = 1
@@ -17,6 +18,7 @@ ERROR = 1
 
 def main(args: List[str] = sys.argv[1:]) -> int:
     
+    results = SUCCESS
     fiona.supported_drivers['KML'] = 'rw'
     namespace = parse_args(args)
     
@@ -25,23 +27,23 @@ def main(args: List[str] = sys.argv[1:]) -> int:
     outputdir = Path(os.getcwd())
     info(f"output: {outputdir}")
     
-    
-    with zipfile.ZipFile(kmz_file_path, 'r') as kmz:
-        with tempfile.TemporaryDirectory() as temp_dir:
-            temp = Path(temp_dir)
-            kmz.extractall(temp)
+    try :
+        with zipfile.ZipFile(kmz_file_path, 'r') as kmz:
+            with tempfile.TemporaryDirectory() as temp_dir:
+                temp = Path(temp_dir)
+                kmz.extractall(temp)
 
-            for entry in temp.iterdir() :
-                if entry.match('*.kml'):
-                    gdf_list = []
-                    for layer in fiona.listlayers(entry):
-                        layer_gdf = gpd.read_file(entry, driver='KML', layer=layer)
-                        gdf_list.append(layer_gdf)
-                    full_gdf = gpd.GeoDataFrame(pd.concat(gdf_list, ignore_index=True))
-                    full_gdf.to_csv(outputdir / "output.csv")
+                for entry in temp.iterdir() :
+                    if entry.match('*.kml'):
+                        k = kml.KML.parse(entry) 
+                        for i in k.features:
+                            info(i)
+    except Exception as e:
+        error(e)
+        results = ERROR
 
 
-    return SUCCESS
+    return results
 
 
 def parse_args(args: List[str]) -> argparse.Namespace:
